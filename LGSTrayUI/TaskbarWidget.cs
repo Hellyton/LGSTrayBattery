@@ -88,7 +88,8 @@ public class TaskbarWidget : Window
 
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr h, int idx, IntPtr val);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int pid);
+    private const int ASFW_ANY = -1;
 
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
@@ -223,7 +224,20 @@ public class TaskbarWidget : Window
 
     private static StackPanel BuildItem(LogiDevice device, Brush fg)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, ToolTip = device.ToolTipString };
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = device.ToolTipString,
+            Background = Brushes.Transparent, // make the gaps between icon and text clickable too
+            Cursor = System.Windows.Input.Cursors.Hand,
+        };
+        string deviceId = device.DeviceId;
+        panel.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            OpenInGHub(deviceId);
+        };
 
         string glyph = device.DeviceType switch
         {
@@ -264,6 +278,27 @@ public class TaskbarWidget : Window
         });
 
         return panel;
+    }
+
+    /// <summary>
+    /// Opens the device's page in Logitech G HUB through its "lghubapp://devices/VID-PID" deep link.
+    /// Devices G HUB doesn't know about (native HID only) just open G HUB's device list.
+    /// </summary>
+    private static void OpenInGHub(string deviceId)
+    {
+        string url = LGSTrayCore.Managers.GHubManager.GetDeviceDeepLink(deviceId) ?? "lghubapp://devices";
+
+        // We just received the click, so we may hand our foreground right to G HUB,
+        // letting its already-running window come to the front.
+        AllowSetForegroundWindow(ASFW_ANY);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not open Logitech G HUB.\n\n{ex.Message}", "LGSTray", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void Reposition()

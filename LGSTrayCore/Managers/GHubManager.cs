@@ -70,6 +70,20 @@ namespace LGSTrayCore.Managers
 
         private readonly IPublisher<IPCMessage> _deviceEventBus;
 
+        // G HUB device id (e.g. "dev00000001") -> primary interface id (e.g. "046d_40a9"),
+        // used to build "lghubapp://devices/046d-40a9" deep links that open the device page in G HUB.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _interfaceIds = new();
+
+        /// <summary>
+        /// Returns a G HUB deep link that opens this device's page, or null if the device is unknown to G HUB.
+        /// </summary>
+        public static string? GetDeviceDeepLink(string deviceId)
+        {
+            return _interfaceIds.TryGetValue(deviceId, out var interfaceId)
+                ? $"lghubapp://devices/{interfaceId.Replace('_', '-')}"
+                : null;
+        }
+
         protected WebsocketClient? _ws;
 
         public GHubManager(IPublisher<IPCMessage> deviceEventBus)
@@ -182,6 +196,12 @@ namespace LGSTrayCore.Managers
                     }
 
                     string deviceId = deviceToken["id"]!.ToString();
+
+                    string? interfaceId = deviceToken["activeInterfaces"]?.FirstOrDefault()?["id"]?.ToString();
+                    if (!string.IsNullOrEmpty(interfaceId))
+                    {
+                        _interfaceIds[deviceId] = interfaceId;
+                    }
                     _deviceEventBus.Publish(new InitMessage(
                         deviceId,
                         deviceToken["extendedDisplayName"]!.ToString(),
