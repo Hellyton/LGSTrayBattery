@@ -71,7 +71,7 @@ namespace LGSTrayCore.Managers
         private readonly IPublisher<IPCMessage> _deviceEventBus;
 
         // G HUB device id (e.g. "dev00000001") -> primary interface id (e.g. "046d_40a9"),
-        // used to build "lghubapp://devices/046d-40a9" deep links that open the device page in G HUB.
+        // used to build "lghubapp://devices/0x046d-0x40a9" deep links that open the device page in G HUB.
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _interfaceIds = new();
 
         /// <summary>
@@ -79,8 +79,16 @@ namespace LGSTrayCore.Managers
         /// </summary>
         public static string? GetDeviceDeepLink(string deviceId)
         {
-            return _interfaceIds.TryGetValue(deviceId, out var interfaceId)
-                ? $"lghubapp://devices/{interfaceId.Replace('_', '-')}"
+            if (!_interfaceIds.TryGetValue(deviceId, out var interfaceId))
+            {
+                return null;
+            }
+
+            // G HUB only resolves the device when VID and PID carry the "0x" prefix
+            // (same format its own agent uses); without it the app stays on the device list.
+            var parts = interfaceId.Split('_');
+            return parts.Length >= 2
+                ? $"lghubapp://devices/0x{parts[0]}-0x{parts[1]}"
                 : null;
         }
 

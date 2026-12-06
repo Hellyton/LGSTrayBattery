@@ -211,7 +211,7 @@ public class TaskbarWidget : Window
         {
             if (_row.Children.Count > 0)
             {
-                _row.Children.Add(new Border { Width = 14 });
+                _row.Children.Add(new Border { Width = 2 });
             }
             _row.Children.Add(BuildItem(device, fg));
         }
@@ -222,21 +222,57 @@ public class TaskbarWidget : Window
         }
     }
 
-    private static StackPanel BuildItem(LogiDevice device, Brush fg)
+    private static Border BuildItem(LogiDevice device, Brush fg)
     {
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        // Button-like container with the same hover/pressed look as taskbar buttons:
+        // a rounded, translucent highlight that fades in on hover and dims while pressed.
+        bool light = CheckTheme.LightTheme;
+        Color idle = light ? Color.FromArgb(0x00, 0, 0, 0) : Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF);
+        Color hover = light ? Color.FromArgb(0x12, 0, 0, 0) : Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF);
+        Color pressed = light ? Color.FromArgb(0x0A, 0, 0, 0) : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF);
+        var fill = new SolidColorBrush(idle);
+
+        var button = new Border
+        {
+            Child = panel,
+            Background = fill, // also makes the gaps between icon and text clickable
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 6, 8, 6),
+            VerticalAlignment = VerticalAlignment.Center,
             ToolTip = device.ToolTipString,
-            Background = Brushes.Transparent, // make the gaps between icon and text clickable too
             Cursor = System.Windows.Input.Cursors.Hand,
         };
-        string deviceId = device.DeviceId;
-        panel.MouseLeftButtonUp += (_, e) =>
+
+        void FadeTo(Color c, double ms) =>
+            fill.BeginAnimation(SolidColorBrush.ColorProperty,
+                new System.Windows.Media.Animation.ColorAnimation(c, TimeSpan.FromMilliseconds(ms)));
+
+        button.MouseEnter += (_, _) => FadeTo(hover, 120);
+        button.MouseLeave += (_, _) => FadeTo(idle, 180);
+        button.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
+            FadeTo(pressed, 60);
+        };
+
+        string deviceId = device.DeviceId;
+        button.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            FadeTo(button.IsMouseOver ? hover : idle, 120);
             OpenInGHub(deviceId);
+        };
+
+        // The row is rebuilt on every battery update; keep the highlight if the cursor is already here.
+        button.Loaded += (_, _) =>
+        {
+            if (button.IsMouseOver) fill.Color = hover;
         };
 
         string glyph = device.DeviceType switch
@@ -277,7 +313,7 @@ public class TaskbarWidget : Window
             VerticalAlignment = VerticalAlignment.Center,
         });
 
-        return panel;
+        return button;
     }
 
     /// <summary>
